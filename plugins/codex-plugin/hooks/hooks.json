@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${PLUGIN_ROOT}/scripts/scan.sh\" combined",
+            "statusMessage": "Cortex AppSec: scanning edit for secrets and SCA issues"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${PLUGIN_ROOT}/scripts/scan.sh\" iac",
+            "statusMessage": "Cortex AppSec: scanning IaC changes"
+          }
+        ]
+      }
+    ]
+  }
+}

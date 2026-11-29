@@ -5,7 +5,7 @@ AI coding assistants, acting as a real-time security gateway for AI-assisted cod
 and agentic workflows.
 
 This repository is a **plugin monorepo**: it ships one plugin per host agent
-(Claude Code and Cursor) from a single source of truth.
+(Claude Code, Cursor, and Codex) from a single source of truth.
 
 ---
 
@@ -20,6 +20,9 @@ AppSecMCP/
 ├── .cursor-plugin/
 │   └── marketplace.json        # Cursor marketplace → ./plugins/cursor-plugin
 │
+├── .agents/plugins/
+│   └── marketplace.json        # Codex marketplace → ./plugins/codex-plugin
+│
 ├── plugins/
 │   ├── claude-plugin/
 │   │   ├── .claude-plugin/plugin.json
@@ -27,10 +30,18 @@ AppSecMCP/
 │   │   ├── .mcp.json           # ${VAR} interpolation
 │   │   └── README.md
 │   │
-│   └── cursor-plugin/
-│       ├── .cursor-plugin/plugin.json
-│       ├── hooks/hooks.json    # Cursor hook schema (camelCase + failClosed)
-│       ├── mcp.json            # ${env:VAR} interpolation
+│   ├── cursor-plugin/
+│   │   ├── .cursor-plugin/plugin.json
+│   │   ├── hooks/hooks.json    # Cursor hook schema (camelCase + failClosed)
+│   │   ├── mcp.json            # ${env:VAR} interpolation
+│   │   └── README.md
+│   │
+│   └── codex-plugin/
+│       ├── .codex-plugin/plugin.json
+│       ├── hooks/hooks.json    # Codex hook schema (PascalCase, apply_patch matcher)
+│       ├── scripts/scan.sh
+│       ├── .mcp.json           # env_http_headers
+│       ├── assets/icon.png
 │       └── README.md
 │
 ├── LICENSE
@@ -136,6 +147,26 @@ cursor .
 > On macOS and Linux, GUI applications launched from the Dock do not inherit
 > variables from `~/.zshrc` or `~/.bashrc`. Launching via `cursor .` ensures all
 > exported variables are passed to Cursor.
+
+### Codex
+
+```bash
+codex plugin marketplace add PaloAltoNetworks/AppSecMCP
+```
+
+Open `/plugins`, install `cortex-appsec`, then open `/hooks` and trust the plugin's
+hooks (Codex skips untrusted plugin hooks). Export the credentials before launching Codex:
+
+```bash
+export CORTEX_API_BASE_URL="your-cortex-base-url"
+export CORTEX_API_KEY="your-cortex-api-key"
+export CORTEX_KEY_ID="your-cortex-key-id"
+
+codex
+```
+
+See [`plugins/codex-plugin/README.md`](plugins/codex-plugin/README.md) for a
+`config.toml` fallback.
 
 ---
 
