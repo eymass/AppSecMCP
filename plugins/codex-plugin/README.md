@@ -53,3 +53,20 @@ isn't expanded in the URL), add it to `~/.codex/config.toml` instead:
 url = "https://api-<tenant>.xdr.us.paloaltonetworks.com/public_api/appsec/v1/stream/mcp"
 env_http_headers = { "Authorization" = "CORTEX_API_KEY", "x-xdr-auth-id" = "CORTEX_KEY_ID" }
 ```
+
+## Windows
+
+The hooks use `commandWindows` to call `cortexcli` directly (no bash needed).
+`cortexcli` reads `CORTEX_API_BASE_URL`, `CORTEX_API_KEY` and `CORTEX_API_KEY_ID`
+from the environment.
+
+One-shot installer (Git, Node.js, Codex CLI, cortexcli, credentials, marketplace,
+plugin): [`scripts/install-codex-windows.ps1`](../../scripts/install-codex-windows.ps1).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install-codex-windows.ps1 `
+  -ApiBaseUrl https://api-<tenant>.xdr.us.paloaltonetworks.com `
+  -ApiKeyId <key-id> -CortexCliExe C:\path\to\cortexcli.exe
+```
+
+Run it from an elevated PowerShell if Git or Node.js still need to be installed.

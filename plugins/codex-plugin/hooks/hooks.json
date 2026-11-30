@@ -7,6 +7,7 @@
           {
             "type": "command",
             "command": "\"${PLUGIN_ROOT}/scripts/scan.sh\" combined",
+            "commandWindows": "cortexcli code ai-hook --agent codex --framework combined",
             "statusMessage": "Cortex AppSec: scanning edit for secrets and SCA issues"
           }
         ]
@@ -19,6 +20,7 @@
           {
             "type": "command",
             "command": "\"${PLUGIN_ROOT}/scripts/scan.sh\" iac",
+            "commandWindows": "cortexcli code ai-hook --agent codex --framework iac",
             "statusMessage": "Cortex AppSec: scanning IaC changes"
           }
         ]
