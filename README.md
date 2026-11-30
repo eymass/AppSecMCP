@@ -5,7 +5,7 @@ AI coding assistants, acting as a real-time security gateway for AI-assisted cod
 and agentic workflows.
 
 This repository is a **plugin monorepo**: it ships one plugin per host agent
-(Claude Code, Cursor, and Codex) from a single source of truth.
+(Claude Code, Cursor, Codex, and Google Antigravity) from a single source of truth.
 
 ---
 
@@ -36,12 +36,20 @@ AppSecMCP/
 │   │   ├── mcp.json            # ${env:VAR} interpolation
 │   │   └── README.md
 │   │
-│   └── codex-plugin/
-│       ├── .codex-plugin/plugin.json
-│       ├── hooks/hooks.json    # Codex hook schema (PascalCase, apply_patch matcher)
+│   ├── codex-plugin/
+│   │   ├── .codex-plugin/plugin.json
+│   │   ├── hooks/hooks.json    # Codex hook schema (PascalCase, apply_patch matcher)
+│   │   ├── scripts/scan.sh
+│   │   ├── .mcp.json           # env_http_headers
+│   │   ├── assets/icon.png
+│   │   └── README.md
+│   │
+│   └── antigravity-plugin/
+│       ├── plugin.json         # Antigravity manifest (root plugin.json)
+│       ├── hooks.json          # Antigravity hook schema (named group → events)
 │       ├── scripts/scan.sh
-│       ├── .mcp.json           # env_http_headers
-│       ├── assets/icon.png
+│       ├── mcp_config.json     # ${VAR} via mcpServers.<server>.variables
+│       ├── assets/logo.png
 │       └── README.md
 │
 ├── LICENSE
@@ -167,6 +175,37 @@ codex
 
 See [`plugins/codex-plugin/README.md`](plugins/codex-plugin/README.md) for a
 `config.toml` fallback.
+
+### Google Antigravity
+
+Antigravity has no marketplace file for this repository; install the plugin
+folder directly. From the Antigravity CLI:
+
+```bash
+agy plugin validate ./plugins/antigravity-plugin
+agy plugin install ./plugins/antigravity-plugin
+```
+
+The plugin stays disabled until its MCP variables are set: turn it on in `/plugin`
+(**Installed** tab) or in the App under **Customizations > Installed**, and enter
+`CORTEX_API_BASE_URL`, `CORTEX_API_KEY` and `CORTEX_KEY_ID`.
+
+To install without the CLI, copy `plugins/antigravity-plugin` into
+`~/.gemini/config/plugins/` (all workspaces) or `.agents/plugins/` in a workspace.
+
+The hooks read the credentials from the environment, so also export them before
+launching Antigravity:
+
+```bash
+export CORTEX_API_BASE_URL="your-cortex-base-url"
+export CORTEX_API_KEY="your-cortex-api-key"
+export CORTEX_KEY_ID="your-cortex-key-id"
+```
+
+Findings from the pre-write scan never block the edit; they are returned to the
+agent in the hook's `reason`. IaC findings from the post-write scan are not shown
+(Antigravity's PostToolUse hooks can only return `{}`). See
+[`plugins/antigravity-plugin/README.md`](plugins/antigravity-plugin/README.md).
 
 ---
 
