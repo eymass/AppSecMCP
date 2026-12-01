@@ -70,6 +70,16 @@ function Write-Step([string] $msg) { Write-Host "`n==> $msg" -ForegroundColor Cy
 function Write-Ok([string] $msg) { Write-Host "    OK  $msg" -ForegroundColor Green }
 function Write-Warn([string] $msg) { Write-Host "    !!  $msg" -ForegroundColor Yellow }
 
+# Run a native command and capture stdout+stderr as text without tripping
+# Windows PowerShell 5.1, which turns native stderr into a terminating error
+# when $ErrorActionPreference is 'Stop'. Sets $LASTEXITCODE as usual.
+function Invoke-Native([scriptblock] $cmd) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { (& $cmd 2>&1 | ForEach-Object { "$_" }) -join "`n" }
+    finally { $ErrorActionPreference = $prev }
+}
+
 function Test-Command([string] $name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
 function Update-SessionPath {
@@ -171,7 +181,7 @@ if (($userPath -split ';') -notcontains $binDir) {
 Update-SessionPath
 $env:Path = "$binDir;$env:Path"
 
-$help = & $cliTarget code ai-hook --help 2>&1 | Out-String
+$help = Invoke-Native { & $cliTarget code ai-hook --help }
 if ($help -match 'codex') {
     Write-Ok 'cortexcli supports --agent codex'
 } else {
@@ -208,9 +218,9 @@ if (Test-Path (Join-Path $InstallDir '.git')) {
 }
 
 Write-Step 'Registering the Codex marketplace'
-$list = codex plugin marketplace list 2>&1 | Out-String
+$list = Invoke-Native { codex plugin marketplace list }
 if ($list -match 'cortex-appsec-marketplace') {
-    codex plugin marketplace upgrade cortex-appsec-marketplace 2>&1 | Out-Null
+    Invoke-Native { codex plugin marketplace upgrade cortex-appsec-marketplace } | Out-Null
     Write-Ok 'cortex-appsec-marketplace already registered (refreshed)'
 } else {
     codex plugin marketplace add $InstallDir
@@ -251,7 +261,7 @@ if ($DirectMcpConfig) {
 # --- 8. Codex login ------------------------------------------------------------------
 if (-not $SkipLogin) {
     Write-Step 'Checking Codex login'
-    codex login status 2>&1 | Out-Null
+    Invoke-Native { codex login status } | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host '    Not logged in. Starting device-code login: open the URL it prints on any device.'
         codex login --device-auth
