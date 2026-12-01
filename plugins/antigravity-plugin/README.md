@@ -46,7 +46,7 @@ are filled in):
 |----------|-------------|
 | `CORTEX_API_BASE_URL` | e.g. `https://api-<tenant>.xdr.us.paloaltonetworks.com` |
 | `CORTEX_API_KEY` | Cortex API key secret |
-| `CORTEX_KEY_ID` | Cortex API key ID |
+| `CORTEX_API_KEY_ID` | Cortex API key ID |
 
 The hooks read the same three names from the environment of the process that
 launched Antigravity, so export them too:
@@ -54,7 +54,7 @@ launched Antigravity, so export them too:
 ```bash
 export CORTEX_API_BASE_URL="your-cortex-base-url"
 export CORTEX_API_KEY="your-cortex-api-key"
-export CORTEX_KEY_ID="your-cortex-key-id"
+export CORTEX_API_KEY_ID="your-cortex-key-id"
 ```
 
 The hooks also need `cortexcli` on `PATH`.

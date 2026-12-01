@@ -4,7 +4,7 @@
       "url": "${CORTEX_API_BASE_URL}/public_api/appsec/v1/stream/mcp",
       "headers": {
         "Authorization": "${CORTEX_API_KEY}",
-        "x-xdr-auth-id": "${CORTEX_KEY_ID}"
+        "x-xdr-auth-id": "${CORTEX_API_KEY_ID}"
       },
       "variables": [
         {
@@ -18,7 +18,7 @@
           "description": "Cortex API key secret with AppSec permissions (Settings > Configurations > API Keys)."
         },
         {
-          "name": "CORTEX_KEY_ID",
+          "name": "CORTEX_API_KEY_ID",
           "title": "Cortex API key ID",
           "description": "The ID of the Cortex API key above."
         }
