@@ -1,72 +1,106 @@
-# Cortex AppSec — Codex Plugin
+# Cortex AppSec for OpenAI Codex
 
-Codex build of the Cortex AppSec plugin (Codex CLI, IDE extension, and the
-ChatGPT desktop app).
+Brings Palo Alto Networks Cortex AppSec into [Codex](https://developers.openai.com/codex)
+(CLI, IDE extension, and ChatGPT desktop app) on macOS, Linux, and Windows:
 
-## Layout
+- **MCP tools** — `get_security_context_plan` (your org's secure-coding rules) and
+  `enrich_packages` (malicious / typosquatted package detection).
+- **Edit-scan hooks** — every file Codex edits is scanned by `cortexcli` for secrets
+  and vulnerable dependencies before it's written, and for IaC misconfigurations
+  after. Findings are reported to you and the agent; edits are never blocked.
 
-| Path | Purpose |
-|------|---------|
-| `.codex-plugin/plugin.json` | Plugin manifest read by Codex (compatibility format, requires `interface`) |
-| `hooks/hooks.json` | `PreToolUse` / `PostToolUse` hooks (Codex schema) |
-| `scripts/scan.sh` | Hook entrypoint that runs `cortexcli code ai-hook --agent codex` |
-| `.mcp.json` | Cortex AppSec MCP server definition |
-| `assets/icon.png` | `composerIcon` / `logo` |
+## Prerequisites
 
-`skills/` can be added here when needed (declare `"skills": "./skills/"` in the manifest).
+- Codex CLI: `npm install -g @openai/codex`, then `codex login`
+- `cortexcli` on your `PATH`, in a version that supports Codex
+  (`cortexcli code ai-hook --help` lists `codex`)
+- A Cortex API key with AppSec permissions (**Settings → Configurations → API Keys**)
 
-## Codex-specific notes
+## 1. Set your credentials
 
-- Hook event keys are **PascalCase** (`PreToolUse`, `PostToolUse`), the same as Claude,
-  but Codex edits files with `apply_patch`, so the matcher is `apply_patch|Edit|Write`.
-  The hook receives the patch in `tool_input.command`, not `file_path`/`content`.
-- Hook commands get `${PLUGIN_ROOT}` (Codex also sets `CLAUDE_PLUGIN_ROOT`).
-- Plugin hooks are **not trusted by default**: after installing, open `/hooks` in the
-  CLI (or **Settings → Hooks** in the desktop app) and trust them. Plugins with hooks
-  can't go in the public OpenAI plugin directory, only in a marketplace or a manual install.
-- Codex has no `userConfig` prompt like Claude's. Credentials come from environment
-  variables: headers use `env_http_headers` (header → env var name).
+Use the same three variables on every OS. Codex and `cortexcli` read them at runtime.
 
-## Required environment variables
-
-| Variable | Description |
-|----------|-------------|
-| `CORTEX_API_BASE_URL` | e.g. `https://api-<tenant>.xdr.us.paloaltonetworks.com` |
-| `CORTEX_API_KEY` | Cortex API key secret |
-| `CORTEX_KEY_ID` | Cortex API key ID |
-
-## Install
+macOS / Linux (add to `~/.zshrc` or `~/.bashrc`):
 
 ```bash
-codex plugin marketplace add PaloAltoNetworks/AppSecMCP
+export CORTEX_API_BASE_URL="https://api-<tenant>.xdr.us.paloaltonetworks.com"
+export CORTEX_API_KEY="<api-key>"
+export CORTEX_API_KEY_ID="<api-key-id>"
 ```
 
-Then open `/plugins`, install `cortex-appsec`, and trust its hooks in `/hooks`.
+Windows (PowerShell; then open a new terminal):
 
-### Fallback: configure the MCP server directly
+```powershell
+setx CORTEX_API_BASE_URL "https://api-<tenant>.xdr.us.paloaltonetworks.com"
+setx CORTEX_API_KEY "<api-key>"
+setx CORTEX_API_KEY_ID "<api-key-id>"
+```
 
-If the plugin's MCP server doesn't connect (for example, if `${CORTEX_API_BASE_URL}`
-isn't expanded in the URL), add it to `~/.codex/config.toml` instead:
+## 2. Install the plugin
+
+**From GitHub (recommended):**
+
+```
+codex plugin marketplace add PaloAltoNetworks/AppSecMCP
+codex plugin add cortex-appsec@cortex-appsec-marketplace
+```
+
+**From a local clone** (for development or offline setups):
+
+```
+git clone https://github.com/PaloAltoNetworks/AppSecMCP.git
+codex plugin marketplace add ./AppSecMCP
+codex plugin add cortex-appsec@cortex-appsec-marketplace
+```
+
+Check it with `codex plugin list`.
+
+## 3. Add the MCP server
+
+Codex doesn't expand environment variables in a plugin's MCP URL, so add the server to
+your Codex config with your tenant URL spelled out. The key and key ID still come from
+the environment.
+
+`~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`):
 
 ```toml
 [mcp_servers.cortex-appsec]
 url = "https://api-<tenant>.xdr.us.paloaltonetworks.com/public_api/appsec/v1/stream/mcp"
-env_http_headers = { "Authorization" = "CORTEX_API_KEY", "x-xdr-auth-id" = "CORTEX_KEY_ID" }
+env_http_headers = { "Authorization" = "CORTEX_API_KEY", "x-xdr-auth-id" = "CORTEX_API_KEY_ID" }
 ```
 
-## Windows
+## 4. Start Codex and trust the hooks
 
-The hooks use `commandWindows` to call `cortexcli` directly (no bash needed).
-`cortexcli` reads `CORTEX_API_BASE_URL`, `CORTEX_API_KEY` and `CORTEX_API_KEY_ID`
-from the environment.
+Start `codex` from a terminal where the variables from step 1 are set, then:
 
-One-shot installer (Git, Node.js, Codex CLI, cortexcli, credentials, marketplace,
-plugin): [`scripts/install-codex-windows.ps1`](../../scripts/install-codex-windows.ps1).
+1. `/mcp` — `cortex-appsec` lists `get_security_context_plan` and `enrich_packages`.
+2. `/hooks` — review and **trust** both `cortex-appsec` hooks. Codex skips untrusted hooks.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install-codex-windows.ps1 `
-  -ApiBaseUrl https://api-<tenant>.xdr.us.paloaltonetworks.com `
-  -ApiKeyId <key-id> -CortexCliExe C:\path\to\cortexcli.exe
+Try it: *"Add a YAML parsing library to this project"* (uses `enrich_packages`), or ask
+Codex to create a file containing a fake API token to see an edit-scan warning.
+
+## Update / uninstall
+
+```
+codex plugin marketplace upgrade cortex-appsec-marketplace   # pull the latest version
+codex plugin remove cortex-appsec@cortex-appsec-marketplace  # uninstall
 ```
 
-Run it from an elevated PowerShell if Git or Node.js still need to be installed.
+Restart Codex after updating, and re-trust the hooks in `/hooks` if they changed.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| `/mcp`: `cortex-appsec` failed, HTTP 401 | `CORTEX_API_KEY` / `CORTEX_API_KEY_ID` aren't set in the terminal Codex was started from, or the key is wrong. |
+| `/mcp`: `relative URL without a base` | The URL in `config.toml` still has a placeholder or variable; spell out your tenant URL. |
+| No scan on edits | Trust the hooks in `/hooks`; check `cortexcli` is on `PATH` and lists `codex` in `cortexcli code ai-hook --help`. Each run writes a log to `~/.cortexcli/logs/`. |
+| A file was written without a scan | The agent wrote it with a shell command instead of a file edit; the hooks only see file edits. |
+
+## Plugin layout
+
+| Path | Purpose |
+|---|---|
+| `.codex-plugin/plugin.json` | Plugin manifest |
+| `hooks/hooks.json` | `PreToolUse` / `PostToolUse` hooks that run `cortexcli code ai-hook --agent codex` |
+| `assets/icon.png` | Plugin icon |

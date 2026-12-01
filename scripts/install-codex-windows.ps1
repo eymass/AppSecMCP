@@ -10,7 +10,10 @@
     4. Saves the Cortex credentials as user environment variables.
     5. Checks that the tenant hostname resolves.
     6. Clones (or updates) the AppSecMCP repo and registers it as a Codex marketplace.
-    7. Enables the cortex-appsec plugin in %USERPROFILE%\.codex\config.toml.
+    7. Enables the cortex-appsec plugin and adds the cortex-appsec MCP server in
+       %USERPROFILE%\.codex\config.toml. Codex doesn't expand ${VAR} in a plugin's
+       MCP URL, so the server is written here with the tenant URL spelled out; the
+       API key and key ID are still read from environment variables at runtime.
     8. Logs in to Codex (device-code flow) if you aren't logged in yet.
 
     Safe to re-run: every step checks what is already there.
@@ -35,10 +38,6 @@
 .PARAMETER InstallDir
     Where to clone the repo. Default: %USERPROFILE%\AppSecMCP
 
-.PARAMETER DirectMcpConfig
-    Also write the MCP server straight into config.toml with the URL spelled out.
-    Use this if the plugin's MCP server shows up in /mcp but doesn't connect.
-
 .PARAMETER SkipLogin
     Don't run `codex login`.
 
@@ -55,7 +54,6 @@ param(
     [string] $CortexCliExe,
     [string] $RepoUrl = 'https://github.com/eymass/AppSecMCP.git',
     [string] $InstallDir = (Join-Path $HOME 'AppSecMCP'),
-    [switch] $DirectMcpConfig,
     [switch] $SkipLogin
 )
 
@@ -78,6 +76,17 @@ function Invoke-Native([scriptblock] $cmd) {
     $ErrorActionPreference = 'Continue'
     try { (& $cmd 2>&1 | ForEach-Object { "$_" }) -join "`n" }
     finally { $ErrorActionPreference = $prev }
+}
+
+# Remove a [table] (header line through the line before the next header) from TOML text.
+function Remove-TomlTable([string] $text, [string] $header) {
+    $out = New-Object System.Collections.Generic.List[string]
+    $skip = $false
+    foreach ($line in ($text -split "`r?`n")) {
+        if ($line -match '^\s*\[') { $skip = ($line.Trim() -eq $header) }
+        if (-not $skip) { $out.Add($line) }
+    }
+    ($out -join "`r`n")
 }
 
 function Test-Command([string] $name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
@@ -193,10 +202,9 @@ if ($help -match 'codex') {
 Write-Step 'Saving Cortex credentials (user environment variables)'
 Set-UserEnv 'CORTEX_API_BASE_URL' $ApiBaseUrl
 Set-UserEnv 'CORTEX_API_KEY' $ApiKey
-Set-UserEnv 'CORTEX_API_KEY_ID' $ApiKeyId    # read by cortexcli
-Set-UserEnv 'CORTEX_KEY_ID' $ApiKeyId        # read by the plugin's MCP headers
+Set-UserEnv 'CORTEX_API_KEY_ID' $ApiKeyId    # read by cortexcli and the MCP headers
 Set-UserEnv 'CORTEX_HIDE_UPDATE_NOTICE' '1'
-Write-Ok 'CORTEX_API_BASE_URL, CORTEX_API_KEY, CORTEX_API_KEY_ID, CORTEX_KEY_ID'
+Write-Ok 'CORTEX_API_BASE_URL, CORTEX_API_KEY, CORTEX_API_KEY_ID'
 
 # --- 5. Reachability -------------------------------------------------------------
 Write-Step "Checking that $ApiHost resolves"
@@ -246,16 +254,16 @@ if ($config -notmatch [Regex]::Escape("[plugins.`"$PluginKey`"]")) {
     Write-Ok 'plugin entry already present'
 }
 
-if ($DirectMcpConfig) {
-    if ($config -notmatch '\[mcp_servers\.cortex-appsec\]') {
-        $config = $config.TrimEnd() + "`r`n`r`n[mcp_servers.cortex-appsec]`r`n" +
-                  "url = `"$ApiBaseUrl$McpPath`"`r`n" +
-                  "env_http_headers = { `"Authorization`" = `"CORTEX_API_KEY`", `"x-xdr-auth-id`" = `"CORTEX_KEY_ID`" }`r`n"
-        Write-Ok 'added [mcp_servers.cortex-appsec] with the URL spelled out'
-    } else {
-        Write-Ok '[mcp_servers.cortex-appsec] already present'
-    }
+# (Re)write the MCP server with the current URL. Also drop entries from older
+# instructions: the -direct server and the switch that disabled the plugin's server.
+foreach ($h in @('[mcp_servers.cortex-appsec]', '[mcp_servers.cortex-appsec-direct]',
+                 "[plugins.`"$PluginKey`".mcp_servers.cortex-appsec]")) {
+    $config = Remove-TomlTable $config $h
 }
+$config = $config.TrimEnd() + "`r`n`r`n[mcp_servers.cortex-appsec]`r`n" +
+          "url = `"$ApiBaseUrl$McpPath`"`r`n" +
+          "env_http_headers = { `"Authorization`" = `"CORTEX_API_KEY`", `"x-xdr-auth-id`" = `"CORTEX_API_KEY_ID`" }`r`n"
+Write-Ok "wrote [mcp_servers.cortex-appsec] -> $ApiBaseUrl$McpPath"
 [IO.File]::WriteAllText($configPath, $config, $utf8NoBom)
 
 # --- 8. Codex login ------------------------------------------------------------------
@@ -283,5 +291,6 @@ Next steps:
   4. Test: ask Codex to create settings.py containing a fake AWS secret key.
      You should get a Cortex AppSec warning; the file is still written.
 
-If /mcp shows cortex-appsec but it won't connect, re-run with -DirectMcpConfig.
+Start codex from a terminal opened AFTER this script, so CORTEX_API_KEY and
+CORTEX_API_KEY_ID are in its environment; otherwise the MCP server gets HTTP 401.
 "@

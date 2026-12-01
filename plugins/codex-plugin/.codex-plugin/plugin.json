@@ -18,7 +18,6 @@
     "palo-alto-networks",
     "cortex"
   ],
-  "mcpServers": "./.mcp.json",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "Cortex AppSec",
