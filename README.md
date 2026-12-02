@@ -5,7 +5,7 @@ AI coding assistants, acting as a real-time security gateway for AI-assisted cod
 and agentic workflows.
 
 This repository is a **plugin monorepo**: it ships one plugin per host agent
-(Claude Code, Cursor, Codex, and Google Antigravity) from a single source of truth.
+(Claude Code, Cursor, Codex, Google Antigravity, and GitHub Copilot) from a single source of truth.
 
 ---
 
@@ -23,6 +23,9 @@ AppSecMCP/
 ├── .agents/plugins/
 │   └── marketplace.json        # Codex marketplace → ./plugins/codex-plugin
 │
+├── .github/plugin/
+│   └── marketplace.json        # GitHub Copilot marketplace → ./plugins/copilot-plugin
+│
 ├── plugins/
 │   ├── claude-plugin/
 │   │   ├── .claude-plugin/plugin.json
@@ -38,19 +41,23 @@ AppSecMCP/
 │   │
 │   ├── codex-plugin/
 │   │   ├── .codex-plugin/plugin.json
-│   │   ├── hooks/hooks.json    # Codex hook schema (PascalCase, apply_patch matcher)
-│   │   ├── scripts/scan.sh
-│   │   ├── .mcp.json           # env_http_headers
+│   │   ├── hooks/hooks.json    # Codex hooks → cortexcli code ai-hook --agent codex
 │   │   ├── assets/icon.png
 │   │   └── README.md
 │   │
-│   └── antigravity-plugin/
-│       ├── plugin.json         # Antigravity manifest (root plugin.json)
-│       ├── hooks.json          # Antigravity hook schema (named group → events)
-│       ├── scripts/scan.sh
-│       ├── mcp_config.json     # ${VAR} via mcpServers.<server>.variables
-│       ├── assets/logo.png
-│       └── README.md
+│   ├── antigravity-plugin/
+│   │   ├── plugin.json         # Antigravity manifest (root plugin.json)
+│   │   ├── hooks.json          # Antigravity hook schema (named group → events)
+│   │   ├── scripts/scan.sh
+│   │   ├── mcp_config.json     # ${VAR} via mcpServers.<server>.variables
+│   │   ├── assets/logo.png
+│   │   └── README.md
+│   │
+│   └── copilot-plugin/
+│       ├── plugin.json         # Agent Plugins 1.0 manifest ($schema, metadata only)
+│       ├── com.github.copilot/
+│       │   └── hooks/hooks.json  # Copilot hook schema (version 1, camelCase, bash + powershell)
+│       └── README.md           # no mcp.json: MCP server is configured by the user
 │
 ├── LICENSE
 └── README.md
@@ -160,21 +167,13 @@ cursor .
 
 ```bash
 codex plugin marketplace add PaloAltoNetworks/AppSecMCP
+codex plugin add cortex-appsec@cortex-appsec-marketplace
 ```
 
-Open `/plugins`, install `cortex-appsec`, then open `/hooks` and trust the plugin's
-hooks (Codex skips untrusted plugin hooks). Export the credentials before launching Codex:
-
-```bash
-export CORTEX_API_BASE_URL="your-cortex-base-url"
-export CORTEX_API_KEY="your-cortex-api-key"
-export CORTEX_KEY_ID="your-cortex-key-id"
-
-codex
-```
-
-See [`plugins/codex-plugin/README.md`](plugins/codex-plugin/README.md) for a
-`config.toml` fallback.
+Codex doesn't expand variables in a plugin's MCP URL, so add the MCP server to
+`~/.codex/config.toml` with your tenant URL, then trust the hooks in `/hooks`.
+See [`plugins/codex-plugin/README.md`](plugins/codex-plugin/README.md) for the
+full cross-OS guide (credentials, local install, MCP setup, troubleshooting).
 
 ### Google Antigravity
 
@@ -188,7 +187,7 @@ agy plugin install ./plugins/antigravity-plugin
 
 The plugin stays disabled until its MCP variables are set: turn it on in `/plugin`
 (**Installed** tab) or in the App under **Customizations > Installed**, and enter
-`CORTEX_API_BASE_URL`, `CORTEX_API_KEY` and `CORTEX_KEY_ID`.
+`CORTEX_API_BASE_URL`, `CORTEX_API_KEY` and `CORTEX_API_KEY_ID`.
 
 To install without the CLI, copy `plugins/antigravity-plugin` into
 `~/.gemini/config/plugins/` (all workspaces) or `.agents/plugins/` in a workspace.
@@ -199,13 +198,46 @@ launching Antigravity:
 ```bash
 export CORTEX_API_BASE_URL="your-cortex-base-url"
 export CORTEX_API_KEY="your-cortex-api-key"
-export CORTEX_KEY_ID="your-cortex-key-id"
+export CORTEX_API_KEY_ID="your-cortex-key-id"
 ```
 
-Findings from the pre-write scan never block the edit; they are returned to the
-agent in the hook's `reason`. IaC findings from the post-write scan are not shown
+On findings the pre-write scan returns `force_ask`, so Antigravity can ask you to
+approve the write (in testing, the Antigravity CLI didn't show this prompt). IaC findings from the post-write scan are not shown
 (Antigravity's PostToolUse hooks can only return `{}`). See
 [`plugins/antigravity-plugin/README.md`](plugins/antigravity-plugin/README.md).
+
+### GitHub Copilot (CLI, app, VS Code)
+
+> The Copilot hooks are wired up but **do not scan yet**: Copilot's docs don't
+> document the `toolArgs` fields of its `create` / `edit` tools, so `cortexcli`
+> can't read the file being written. Edits go ahead with a "scan skipped" status line.
+
+Copilot CLI reads the marketplace from `.github/plugin/marketplace.json`, which it
+checks before `.claude-plugin/marketplace.json`. The Claude, Cursor and Codex
+marketplace files are unchanged.
+
+```bash
+copilot plugin marketplace add PaloAltoNetworks/AppSecMCP
+copilot plugin install cortex-appsec@cortex-appsec-marketplace
+```
+
+In VS Code (hooks are in preview), select **Copilot** as the session target and
+run `/plugin marketplace add PaloAltoNetworks/AppSecMCP`, then
+`/plugin install cortex-appsec@cortex-appsec-marketplace`.
+
+Export the credentials before launching Copilot or VS Code. `cortexcli` reads
+`CORTEX_API_KEY_ID`, not `CORTEX_KEY_ID`:
+
+```bash
+export CORTEX_API_BASE_URL="your-cortex-base-url"
+export CORTEX_API_KEY="your-cortex-api-key"
+export CORTEX_API_KEY_ID="your-cortex-key-id"
+```
+
+The plugin doesn't ship the MCP server, because Copilot doesn't expand
+variables in a plugin's remote MCP config. Add it once with
+`copilot mcp add --transport http --header "Authorization: <key>" --header "x-xdr-auth-id: <key-id>" cortex-appsec <base-url>/public_api/appsec/v1/stream/mcp`.
+See [`plugins/copilot-plugin/README.md`](plugins/copilot-plugin/README.md).
 
 ---
 

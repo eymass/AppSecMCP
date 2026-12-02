@@ -17,13 +17,17 @@ IDE extensions, and Antigravity IDE).
 
 - **MCP server** `cortex-appsec` (exposed by Antigravity as `cortex-appsec_cortex-appsec`):
   `get_security_context_plan` and `enrich_packages`.
-- **PreToolUse** on `write_to_file` and `replace_file_content`: scans the new file
-  content for secrets and SCA issues (`--framework combined`). Findings never block
-  the write: the hook returns `{"decision": "allow", "reason": "<findings>"}`.
-- **PostToolUse** on `write_to_file`, `replace_file_content` and
-  `multi_replace_file_content`: runs the IaC scan (`--framework iac`) on the written
-  file. Antigravity's only PostToolUse output is `{}`, so IaC findings are **not**
-  shown to the user or the agent.
+- **PreToolUse** on file writes and edits: scans the new file content for secrets
+  and SCA issues (`--framework combined`). On findings the hook returns
+  `{"decision": "force_ask", "reason": "<findings>"}` so Antigravity can ask you to
+  approve the write; clean files return `{"decision": "allow"}`.
+- **PostToolUse** on the same tools: runs the IaC scan (`--framework iac`) on the
+  written file. Antigravity's only PostToolUse output is `{}`, so IaC findings are
+  **not** shown to the user or the agent.
+
+The matcher covers both the tool names the Antigravity CLI actually sends
+(`write_file`, `edit_file`) and the names in Antigravity's hook docs
+(`write_to_file`, `replace_file_content`, `multi_replace_file_content`).
 
 ## Antigravity-specific notes
 
@@ -31,10 +35,12 @@ IDE extensions, and Antigravity IDE).
   `hooks.json` uses `./scripts/scan.sh` (not `${PLUGIN_ROOT}`).
 - Hooks must exit 0 and print a JSON object. A non-zero exit is logged and ignored,
   so the edit always goes ahead.
-- Antigravity's hook input has no event-name field, so `scan.sh` passes the event to
-  `cortexcli` in `CORTEX_ANTIGRAVITY_HOOK_EVENT`.
-- `multi_replace_file_content` is not scanned before the write: its
-  `ReplacementChunks` fields aren't documented.
+- `cortexcli` reads the hook event from the input's `hookEventName` (sent by the
+  Antigravity CLI); `scan.sh` also passes it in `CORTEX_ANTIGRAVITY_HOOK_EVENT` as a
+  fallback.
+- Known limitation: in testing, the Antigravity CLI did not show an approval
+  prompt for `force_ask` (or `ask`) returned by a plugin hook, while it did honor
+  `deny`. If you see no prompt, the scan still ran; check `~/.cortexcli/logs/`.
 
 ## Credentials
 
