@@ -18,9 +18,10 @@ IDE extensions, and Antigravity IDE).
 - **MCP server** `cortex-appsec` (exposed by Antigravity as `cortex-appsec_cortex-appsec`):
   `get_security_context_plan` and `enrich_packages`.
 - **PreToolUse** on file writes and edits: scans the new file content for secrets
-  and SCA issues (`--framework combined`). On findings the hook returns
-  `{"decision": "force_ask", "reason": "<findings>"}` so Antigravity can ask you to
-  approve the write; clean files return `{"decision": "allow"}`.
+  and SCA issues (`--framework combined`). On findings the hook **blocks the
+  write**: it returns `{"decision": "deny", "reason": "<findings>"}`, and Antigravity
+  passes the reason to the agent, which tells you and rewrites the file safely.
+  Clean files return `{"decision": "allow"}`; scanner errors never block.
 - **PostToolUse** on the same tools: runs the IaC scan (`--framework iac`) on the
   written file. Antigravity's only PostToolUse output is `{}`, so IaC findings are
   **not** shown to the user or the agent.
@@ -38,9 +39,9 @@ The matcher covers both the tool names the Antigravity CLI actually sends
 - `cortexcli` reads the hook event from the input's `hookEventName` (sent by the
   Antigravity CLI); `scan.sh` also passes it in `CORTEX_ANTIGRAVITY_HOOK_EVENT` as a
   fallback.
-- Known limitation: in testing, the Antigravity CLI did not show an approval
-  prompt for `force_ask` (or `ask`) returned by a plugin hook, while it did honor
-  `deny`. If you see no prompt, the scan still ran; check `~/.cortexcli/logs/`.
+- Why `deny`: in testing, the Antigravity CLI dropped the reason of an `allow`
+  decision and showed no approval prompt for `ask` / `force_ask` from a plugin
+  hook, but it honored `deny` and passed its reason to the agent.
 
 ## Credentials
 

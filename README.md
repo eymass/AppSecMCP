@@ -201,8 +201,8 @@ export CORTEX_API_KEY="your-cortex-api-key"
 export CORTEX_API_KEY_ID="your-cortex-key-id"
 ```
 
-On findings the pre-write scan returns `force_ask`, so Antigravity can ask you to
-approve the write (in testing, the Antigravity CLI didn't show this prompt). IaC findings from the post-write scan are not shown
+On findings the pre-write scan blocks the write (`deny`) and Antigravity passes the
+findings to the agent, which tells you and rewrites the file safely. IaC findings from the post-write scan are not shown
 (Antigravity's PostToolUse hooks can only return `{}`). See
 [`plugins/antigravity-plugin/README.md`](plugins/antigravity-plugin/README.md).
 
