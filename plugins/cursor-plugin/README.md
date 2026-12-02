@@ -1,39 +1,74 @@
-# Cortex AppSec — Cursor Plugin
+# Cortex AppSec for Cursor
 
-Cursor build of the Cortex AppSec plugin.
+Brings Palo Alto Networks Cortex AppSec into Cursor:
 
-## Layout
+- **MCP tools**: `get_security_context_plan` (your organization's secure-coding rules) and
+  `enrich_packages` (malicious and typosquatted package detection).
+- **Edit-scan hooks**: every file the agent writes is scanned by `cortexcli` for secrets and
+  vulnerable dependencies before it's written, and for IaC misconfigurations after. When
+  the scan finds something, Cursor stops and shows you the finding first.
 
-| Path | Purpose |
-|------|---------|
-| `.cursor-plugin/plugin.json` | Plugin manifest read by Cursor |
-| `hooks/hooks.json` | `preToolUse` / `postToolUse` hooks (Cursor schema) |
-| `mcp.json` | Cortex AppSec MCP server definition |
+## Requirements
 
-`skills/` and `commands/` subdirectories can be added here when needed.
+- Cursor
+- `cortexcli` on your `PATH`
+- A Cortex API key with AppSec permissions (**Settings → Configurations → API Keys**)
+- `bash` for the hook commands (macOS and Linux; on Windows use Git Bash or WSL)
 
-## Cursor-specific notes
+## 1. Set your credentials
 
-- Hook event keys are **camelCase** (`preToolUse`, `postToolUse`), the file
-  carries a top-level `"version": 1`, and each entry is a flat object with
-  `command` / `matcher` / `failClosed`.
-- Hooks run with `--agent cursor`. Cursor only enforces the **process exit code**
-  for `preToolUse` — the JSON `permission` field is ignored — so the CLI uses
-  exit code `2` plus a single-use ack file to emulate "ask the user".
-- Exit codes: `0` = allow (messages dropped), `2` = block (deny envelope delivered).
-- `failClosed: true` blocks the write if the hook itself crashes.
-- MCP variables use the `${env:VAR}` prefix form.
+The MCP server and the hooks both read these from the environment. Add them to
+`~/.zshrc` or `~/.bashrc`:
 
-Do not copy this `hooks.json` into the Claude plugin — the schemas are not
-interchangeable. See [`../claude-plugin/README.md`](../claude-plugin/README.md).
+```bash
+export CORTEX_API_BASE_URL="https://api-<tenant>.xdr.us.paloaltonetworks.com"
+export CORTEX_API_KEY="<api-key>"
+export CORTEX_KEY_ID="<api-key-id>"
+```
 
-## Required environment variables
+Start Cursor from that terminal with `cursor .`. Apps opened from the Dock or Start menu
+don't inherit shell variables.
 
-| Variable | Description |
-|----------|-------------|
-| `CORTEX_API_BASE_URL` | e.g. `https://api-<tenant>.xdr.us.paloaltonetworks.com` |
-| `CORTEX_API_KEY` | Cortex API key secret |
-| `CORTEX_KEY_ID` | Cortex API key ID |
+## 2. Install from a local clone
 
-> On macOS/Linux, GUI-launched Cursor does not inherit shell exports. Launch with
-> `cursor .` from a terminal, or hardcode values in `~/.cursor/mcp.json`.
+```bash
+git clone https://github.com/PaloAltoNetworks/AppSecMCP.git
+mkdir -p ~/.cursor
+```
+
+**MCP server.** Add the `cortex-appsec` entry from [`mcp.json`](mcp.json) to
+`~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project). If you don't have
+that file yet, copy it:
+
+```bash
+cp AppSecMCP/plugins/cursor-plugin/mcp.json ~/.cursor/mcp.json
+```
+
+**Hooks.** Copy [`hooks/hooks.json`](hooks/hooks.json) to `~/.cursor/hooks.json` (all
+projects) or `.cursor/hooks.json` (one project). If you already have a hooks file, merge
+its `preToolUse` and `postToolUse` entries into yours.
+
+```bash
+cp AppSecMCP/plugins/cursor-plugin/hooks/hooks.json ~/.cursor/hooks.json
+```
+
+Restart Cursor.
+
+## 3. Verify
+
+- **Settings → MCP**: `cortex-appsec` is enabled and lists its tools.
+- Ask the agent to create a file containing a fake API token. Cursor should stop and show
+  the finding. Tell the agent to write it anyway and the retry goes through.
+
+## Uninstall
+
+Remove the `cortex-appsec` entry from `mcp.json` and the two hook entries from
+`hooks.json`, then restart Cursor.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| MCP server doesn't connect | Cursor was started from a terminal where the three variables are set. |
+| No scan on edits | `cortexcli` is on `PATH` and `cortexcli code ai-hook --help` lists `cursor`. |
+| A write is held back | The scan found an issue. Fix it, or ask the agent to proceed once. |

@@ -1,85 +1,70 @@
-# Cortex AppSec — Google Antigravity Plugin
+# Cortex AppSec for Google Antigravity
 
-Antigravity build of the Cortex AppSec plugin (Antigravity App, Antigravity CLI,
-IDE extensions, and Antigravity IDE).
+Brings Palo Alto Networks Cortex AppSec into Antigravity (App, CLI and IDE):
 
-## Layout
+- **MCP tools**: `get_security_context_plan` (your organization's secure-coding rules) and
+  `enrich_packages` (malicious and typosquatted package detection).
+- **Edit-scan hooks**: every file the agent writes is scanned by `cortexcli` for secrets and
+  vulnerable dependencies before it's written. If the scan finds something, the write is
+  blocked and the agent is told why, so it can fix the code and try again. Written files
+  are also scanned for IaC misconfigurations.
 
-| Path | Purpose |
-|------|---------|
-| `plugin.json` | Plugin manifest (`https://antigravity.google/schemas/v1/plugin.json`) |
-| `mcp_config.json` | Cortex AppSec MCP server (remote HTTP) with user-prompted `variables` |
-| `hooks.json` | `PreToolUse` / `PostToolUse` hooks (Antigravity schema: named hook group → events) |
-| `scripts/scan.sh` | Hook entrypoint that runs `cortexcli code ai-hook --agent antigravity` |
-| `assets/logo.png` | `logo` |
+## Requirements
 
-## What it does
+- Antigravity (`agy` for the CLI)
+- `cortexcli` on your `PATH`, in a version that lists `antigravity` in
+  `cortexcli code ai-hook --help`
+- A Cortex API key with AppSec permissions (**Settings → Configurations → API Keys**)
+- `bash` for the hook script (macOS and Linux)
 
-- **MCP server** `cortex-appsec` (exposed by Antigravity as `cortex-appsec_cortex-appsec`):
-  `get_security_context_plan` and `enrich_packages`.
-- **PreToolUse** on file writes and edits: scans the new file content for secrets
-  and SCA issues (`--framework combined`). On findings the hook **blocks the
-  write**: it returns `{"decision": "deny", "reason": "<findings>"}`, and Antigravity
-  passes the reason to the agent, which tells you and rewrites the file safely.
-  Clean files return `{"decision": "allow"}`; scanner errors never block.
-- **PostToolUse** on the same tools: runs the IaC scan (`--framework iac`) on the
-  written file. Antigravity's only PostToolUse output is `{}`, so IaC findings are
-  **not** shown to the user or the agent.
+## 1. Set your credentials
 
-The matcher covers both the tool names the Antigravity CLI actually sends
-(`write_file`, `edit_file`) and the names in Antigravity's hook docs
-(`write_to_file`, `replace_file_content`, `multi_replace_file_content`).
-
-## Antigravity-specific notes
-
-- Hook commands run with the plugin root as their working directory, so
-  `hooks.json` uses `./scripts/scan.sh` (not `${PLUGIN_ROOT}`).
-- Hooks must exit 0 and print a JSON object. A non-zero exit is logged and ignored,
-  so the edit always goes ahead.
-- `cortexcli` reads the hook event from the input's `hookEventName` (sent by the
-  Antigravity CLI); `scan.sh` also passes it in `CORTEX_ANTIGRAVITY_HOOK_EVENT` as a
-  fallback.
-- Why `deny`: in testing, the Antigravity CLI dropped the reason of an `allow`
-  decision and showed no approval prompt for `ask` / `force_ask` from a plugin
-  hook, but it honored `deny` and passed its reason to the agent.
-
-## Credentials
-
-The MCP server declares three `variables`. When you enable the plugin, Antigravity
-opens a setup dialog for them (a CLI install leaves the plugin disabled until they
-are filled in):
-
-| Variable | Description |
-|----------|-------------|
-| `CORTEX_API_BASE_URL` | e.g. `https://api-<tenant>.xdr.us.paloaltonetworks.com` |
-| `CORTEX_API_KEY` | Cortex API key secret |
-| `CORTEX_API_KEY_ID` | Cortex API key ID |
-
-The hooks read the same three names from the environment of the process that
-launched Antigravity, so export them too:
+The hooks read these from the environment. Add them to `~/.zshrc` or `~/.bashrc`:
 
 ```bash
-export CORTEX_API_BASE_URL="your-cortex-base-url"
-export CORTEX_API_KEY="your-cortex-api-key"
-export CORTEX_API_KEY_ID="your-cortex-key-id"
+export CORTEX_API_BASE_URL="https://api-<tenant>.xdr.us.paloaltonetworks.com"
+export CORTEX_API_KEY="<api-key>"
+export CORTEX_API_KEY_ID="<api-key-id>"
 ```
 
-The hooks also need `cortexcli` on `PATH`.
+Start Antigravity from that terminal, so the hooks inherit them.
 
-## Install
-
-From the Antigravity CLI:
+## 2. Install from a local clone
 
 ```bash
-agy plugin validate ./plugins/antigravity-plugin
-agy plugin install ./plugins/antigravity-plugin
-agy plugin list
+git clone https://github.com/PaloAltoNetworks/AppSecMCP.git
+agy plugin validate ./AppSecMCP/plugins/antigravity-plugin
+agy plugin install ./AppSecMCP/plugins/antigravity-plugin
 ```
 
-Then turn the plugin on in `/plugin` (**Installed** tab, `Space`) or in the App under
-**Customizations > Installed**, and fill in the credentials.
+The plugin starts disabled. Enable it in `/plugin` (**Installed** tab, press `Space`) or in
+the App under **Customizations → Installed**, and enter the same three values in the setup
+dialog. These configure the MCP server.
 
-Or install it manually by copying the `antigravity-plugin` folder to:
+You can also copy the `antigravity-plugin` folder to `~/.gemini/config/plugins/` (all
+workspaces) or `.agents/plugins/` (one workspace).
 
-- `~/.gemini/config/plugins/` (all workspaces), or
-- `.agents/plugins/` at the root of a workspace (that workspace only).
+## 3. Verify
+
+- `/plugin`: `cortex-appsec` is **enabled**, with no "needs setup" warning.
+- `/hooks`: the `cortex-appsec-scan` hooks are on.
+- Ask the agent to create a file containing a fake API token. The write should be blocked,
+  and the agent should explain the finding and offer a safer version.
+
+## Update and uninstall
+
+```bash
+git -C AppSecMCP pull
+agy plugin uninstall cortex-appsec
+agy plugin install ./AppSecMCP/plugins/antigravity-plugin
+```
+
+Restart Antigravity after reinstalling.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Plugin shows "needs setup" | Enable it and fill in the three values. A disabled plugin runs no hooks. |
+| No scan on edits | Antigravity was started from a terminal with the three variables set, and `which cortexcli` points to a build that supports `antigravity`. Each run logs to `~/.cortexcli/logs/`. |
+| IaC findings don't appear | Expected. Antigravity's post-write hook can't return messages, so IaC findings only reach the log. |
